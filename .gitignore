@@ -1,0 +1,11 @@
+# Compiled class files
+target/
+*.class
+
+# IDE specific files
+.vscode/
+.idea/
+*.iml
+
+# Secrets (CRITICAL)
+.env
