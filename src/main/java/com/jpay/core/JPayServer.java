@@ -46,50 +46,40 @@ public class JPayServer {
         }
     }
 
-    // --- The Worker Method (Executed by Virtual Threads) ---
+// --- The Worker Method (Executed by Virtual Threads) ---
     private static void handleClientRequest(Socket clientSocket) {
-        // try-with-resources: Automatically closes the network streams when done
         try (
             BufferedReader in = new BufferedReader(new InputStreamReader(clientSocket.getInputStream()));
             PrintWriter out = new PrintWriter(clientSocket.getOutputStream(), true)
         ) {
-            // Read the raw string coming over the network (e.g., "TRANSFER,PATIENT_101,DOCTOR_202,500")
             String request = in.readLine();
             if (request == null) return;
 
             System.out.println("📥 Received Command: " + request);
-
-            // Parse the command
             String[] parts = request.split(",");
             String command = parts[0];
 
-            if ("TRANSFER".equals(command)) {
-                String fromId = parts[1];
-                String toId = parts[2];
-                BigDecimal amount = new BigDecimal(parts[3]);
+            // INNER TRY-CATCH: This handles business logic errors while keeping the socket open!
+            try {
+                if ("TRANSFER".equals(command)) {
+                    String fromId = parts[1];
+                    String toId = parts[2];
+                    BigDecimal amount = new BigDecimal(parts[3]);
 
-                // Call our locking engine!
-                engine.transferFunds(fromId, toId, amount);
-                
-                // Send success back to Node.js
-                out.println("SUCCESS: Transferred " + amount + " from " + fromId + " to " + toId);
-            } else {
-                out.println("ERROR: Unknown Command");
+                    engine.transferFunds(fromId, toId, amount);
+                    out.println("SUCCESS: Transferred " + amount + " from " + fromId + " to " + toId);
+                } else {
+                    out.println("ERROR: Unknown Command");
+                }
+            } catch (Exception logicError) {
+                System.err.println("❌ Transaction Failed: " + logicError.getMessage());
+                out.println("FAILED: " + logicError.getMessage()); // Now this successfully sends to Node.js!
             }
 
-        } catch (Exception e) {
-            // If Insufficient Funds or anything else fails, send the error back to the client
-            System.err.println("❌ Transaction Failed: " + e.getMessage());
-            try {
-                PrintWriter out = new PrintWriter(clientSocket.getOutputStream(), true);
-                out.println("FAILED: " + e.getMessage());
-            } catch (Exception ignored) {}
+        } catch (Exception networkError) {
+            System.err.println("🔌 Network connection dropped.");
         } finally {
-            try {
-                clientSocket.close();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
+            try { clientSocket.close(); } catch (Exception ignored) {}
         }
     }
 }
